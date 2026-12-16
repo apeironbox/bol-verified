@@ -84,15 +84,31 @@ def validate_weights(rows: list[dict]) -> dict:
     detail_rows = [r for r in rows if not _is_total_row(r) and r.get("gross_weight") is not None]
     total_row = next((r for r in rows if _is_total_row(r)), None)
 
+    # 负数重量是物理上不可能的异常，无论能否对账都要抓出来
+    negative_rows = [
+        (i, f)
+        for i, r in enumerate(rows)
+        if not _is_total_row(r)
+        for f in ("gross_weight", "net_weight", "measurement")
+        if isinstance(r.get(f), (int, float)) and r[f] < 0
+    ]
+    if negative_rows:
+        result["status"] = "MISMATCH"
+        result["issues"].extend(
+            f"明细第 {i+1} 行 {f} 为负数（{v}），不合常理" for i, f in negative_rows
+            for v in [rows[i][f]]
+        )
+
     if len(detail_rows) < 2:
-        result["reason"] = "不足 2 条真实明细，无法对账"
+        result["reason"] = result["reason"] or "不足 2 条真实明细，无法对账"
         return result
     if not total_row or total_row.get("gross_weight") is None:
-        result["reason"] = "未识别到合计行，无法对账"
+        result["reason"] = result["reason"] or "未识别到合计行，无法对账"
         return result
 
     result["checked"] = True
-    result["status"] = "OK"
+    if result["status"] != "MISMATCH":
+        result["status"] = "OK"
     result["detail_count"] = len(detail_rows)
 
     for field in ("gross_weight", "net_weight", "measurement"):
