@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BOL Extract — Bill of Lading to Excel</title>
+<script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
+<style>
+  :root { --bg:#f7f9fc; --card:#fff; --ink:#1a2233; --muted:#64748b; --line:#e2e8f0; --brand:#2563eb; --ok:#15803d; --warn:#b45309; --bad:#b91c1c; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--ink); }
+  .wrap { max-width:900px; margin:0 auto; padding:48px 20px 80px; }
+  h1 { font-size:32px; margin:0 0 8px; letter-spacing:-.02em; }
+  .sub { color:var(--muted); font-size:17px; margin:0 0 32px; line-height:1.6; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:28px; box-shadow:0 1px 3px rgba(0,0,0,.04); }
+  .drop { border:2px dashed #cbd5e1; border-radius:12px; padding:40px 20px; text-align:center; cursor:pointer; transition:.2s; }
+  .drop:hover, .drop.drag { border-color:var(--brand); background:#f0f6ff; }
+  .drop input { display:none; }
+  .drop h2 { margin:0 0 6px; font-size:18px; }
+  .drop p { margin:0; color:var(--muted); font-size:14px; }
+  .btn { display:inline-block; background:var(--brand); color:#fff; border:none; border-radius:8px; padding:10px 20px; font-size:14px; font-weight:600; cursor:pointer; margin-top:8px; }
+  .btn:disabled { opacity:.5; cursor:wait; }
+  .btn.ghost { background:#fff; color:var(--brand); border:1px solid var(--brand); }
+  .row { display:flex; gap:12px; flex-wrap:wrap; align-items:center; margin-top:18px; }
+  .badge { display:inline-block; padding:3px 10px; border-radius:999px; font-size:12px; font-weight:600; }
+  .badge.ok { background:#dcfce7; color:var(--ok); }
+  .badge.warn { background:#fef3c7; color:var(--warn); }
+  .badge.bad { background:#fee2e2; color:var(--bad); }
+  .badge.gray { background:#f1f5f9; color:var(--muted); }
+  table { width:100%; border-collapse:collapse; margin-top:16px; font-size:14px; }
+  td { padding:9px 12px; border-bottom:1px solid var(--line); vertical-align:top; }
+  td:first-child { color:var(--muted); width:34%; font-weight:500; }
+  .section-title { font-size:13px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); margin:28px 0 0; }
+  .note { background:#fffbeb; border:1px solid #fde68a; color:#92400e; padding:12px 16px; border-radius:8px; font-size:13px; margin-top:18px; }
+  .err { background:#fef2f2; border:1px solid #fecaca; color:var(--bad); padding:12px 16px; border-radius:8px; font-size:14px; margin-top:16px; }
+  .hidden { display:none; }
+  code { background:#f1f5f9; padding:2px 6px; border-radius:4px; font-size:13px; }
+  footer { text-align:center; color:var(--muted); font-size:13px; margin-top:48px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <p style="margin:0 0 18px"><a href="/" style="color:var(--brand);font-size:14px">← Back to home</a></p>
+  <h1>BOL Extract</h1>
+  <p class="sub">Upload a bill of lading, get clean structured data — with container numbers and totals <strong>verified</strong>, not just read.</p>
+
+  <div class="card">
+    <div class="drop" id="drop">
+      <input type="file" id="file" accept=".pdf,.png,.jpg,.jpeg">
+      <h2>Drop your B/L here or click to browse</h2>
+      <p>Text PDF, scanned PDF or image (PNG/JPG) · free trial, no sign-up</p>
+    </div>
+    <div class="row">
+      <button class="btn ghost" id="demoBtn">Try with a sample B/L</button>
+      <span id="status" class="badge gray hidden"></span>
+    </div>
+    <div id="error" class="err hidden"></div>
+  </div>
+
+  <div id="result" class="hidden">
+    <h3 class="section-title">Verification</h3>
+    <div class="card" id="verifyCard"></div>
+    <h3 class="section-title">Extracted fields</h3>
+    <div class="card"><table id="fieldsTable"></table></div>
+    <div class="row">
+      <button class="btn" id="dlXlsx">Download Excel</button>
+      <button class="btn ghost" id="dlCsv">Download CSV</button>
+      <button class="btn ghost" id="dlJson">Download JSON</button>
+    </div>
+    <div class="note">Text PDFs, scanned PDFs and images are supported. Container numbers and totals are verified by deterministic rules — always review flagged fields before filing.</div>
+  </div>
+
+  <footer>Built for freight forwarders who are tired of retyping B/Ls · <a href="/" style="color:var(--brand)">Home</a></footer>
+</div>
+
+<script>
+let lastData = null;
+let lastFile = null;
+let isDemo = false;
+const $ = id => document.getElementById(id);
+const drop = $('drop'), file = $('file');
+
+drop.onclick = () => file.click();
+drop.ondragover = e => { e.preventDefault(); drop.classList.add('drag'); };
+drop.ondragleave = () => drop.classList.remove('drag');
+drop.ondrop = e => { e.preventDefault(); drop.classList.remove('drag'); if (e.dataTransfer.files[0]) { file.files = e.dataTransfer.files; run(file.files[0]); } };
+file.onchange = () => { if (file.files[0]) run(file.files[0]); };
+$('demoBtn').onclick = () => run(null, true);
+
+function badge(text, cls) { return `<span class="badge ${cls}">${text}</span>`; }
+
+async function run(f, demo) {
+  isDemo = !!demo;
+  lastFile = f;
+  $('error').classList.add('hidden');
+  const st = $('status'); st.classList.remove('hidden'); st.className='badge gray'; st.textContent='Processing…';
+  try {
+    let res;
+    if (isDemo) {
+      res = await fetch('/api/demo', {method:'POST'});
+    } else {
+      const fd = new FormData(); fd.append('file', f);
+      res = await fetch('/api/extract', {method:'POST', body:fd});
+    }
+    const data = await res.json();
+    if (!res.ok || data.error) throw new Error(data.error || 'Request failed');
+    lastData = data;
+    render(data);
+    st.className='badge ok'; st.textContent='Done';
+  } catch (err) {
+    st.className='badge bad'; st.textContent='Error';
+    $('error').textContent = err.message; $('error').classList.remove('hidden');
+  }
+}
+
+function render(data) {
+  $('result').classList.remove('hidden');
+  const v = data.validation;
+  let vc = '';
+  const overallCls = v.overall === 'PASSED' ? 'ok' : 'warn';
+  vc += `<p><strong>Overall:</strong> ${badge(v.overall, overallCls)} &nbsp; ${v.summary || ''}</p>`;
+  (v.containers || []).forEach(c => {
+    vc += `<p>${badge(c.status, c.valid?'ok':'bad')} <code>${c.value}</code> — ${c.message}</p>`;
+  });
+  if (v.weights && v.weights.checked) {
+    vc += `<p>${badge(v.weights.status, v.weights.status==='OK'?'ok':'bad')} Weight/measurement — ${v.weights.message || v.weights.issues.join('; ')}</p>`;
+  }
+  if (v.required && v.required.status !== 'OK') {
+    vc += `<p>${badge('INCOMPLETE','warn')} ${v.required.message}</p>`;
+  }
+  $('verifyCard').innerHTML = vc;
+
+  const f = data.fields;
+  const skip = new Set(['containers','seals','cargo_rows','_source']);
+  let rows = '';
+  for (const [k,val] of Object.entries(f)) {
+    if (skip.has(k) || val === '' || val == null) continue;
+    const label = k.replace(/_/g,' ').replace(/\b\w/g,c=>c.toUpperCase());
+    rows += `<tr><td>${label}</td><td>${val}</td></tr>`;
+  }
+  if (f.containers && f.containers.length) rows += `<tr><td>Containers</td><td>${f.containers.join(', ')}</td></tr>`;
+  if (f.seals && f.seals.length) rows += `<tr><td>Seals</td><td>${f.seals.join(', ')}</td></tr>`;
+  $('fieldsTable').innerHTML = rows || '<tr><td colspan="2">No fields extracted</td></tr>';
+}
+
+async function download(fmt) {
+  if (!lastFile && !isDemo) return alert('Please run an extraction first.');
+  try {
+    let res;
+    if (isDemo) {
+      res = await fetch('/api/demo?fmt=' + fmt, {method:'POST'});
+    } else {
+      const fd = new FormData(); fd.append('file', lastFile); fd.append('fmt', fmt);
+      res = await fetch('/api/extract?fmt=' + fmt, {method:'POST', body:fd});
+    }
+    if (!res.ok) throw new Error('Export failed');
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a'); a.href=url;
+    a.download = 'bol_data.' + ({xlsx:'xlsx', csv:'csv', json:'json'}[fmt] || 'json');
+    document.body.appendChild(a); a.click(); a.remove();
+    URL.revokeObjectURL(url);
+  } catch (e) { alert(e.message); }
+}
+$('dlJson').onclick = () => download('json');
+$('dlXlsx').onclick = () => download('xlsx');
+$('dlCsv').onclick = () => download('csv');
+</script>
+</body>
+</html>

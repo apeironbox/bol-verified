@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BOL Extract — Bill of Lading to clean, verified data</title>
+<script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
+<meta name="description" content="Turn any bill of lading into structured Excel, CSV or JSON. Container numbers checked against ISO 6346, weights reconciled automatically. Built for freight forwarders.">
+<style>
+  :root{
+    --bg:#f6f9ff; --surface:#fff; --ink:#0f172a; --muted:#5b6b85; --line:#e3eaf5;
+    --brand:#2563eb; --brand-d:#1d4ed8; --soft:#eff5ff; --ok:#15803d; --okbg:#dcfce7;
+    --shadow:0 10px 30px rgba(30,64,175,.08); --radius:16px;
+  }
+  *{box-sizing:border-box;}
+  html{scroll-behavior:smooth;}
+  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:var(--bg);color:var(--ink);line-height:1.6;}
+  a{text-decoration:none;color:inherit;}
+  .container{max-width:1080px;margin:0 auto;padding:0 24px;}
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;background:var(--brand);color:#fff;border:none;border-radius:10px;padding:13px 24px;font-size:15px;font-weight:650;cursor:pointer;transition:.18s;box-shadow:0 4px 14px rgba(37,99,235,.25);}
+  .btn:hover{background:var(--brand-d);transform:translateY(-1px);}
+  .btn.ghost{background:#fff;color:var(--brand);border:1px solid #c7d8f5;box-shadow:none;}
+  .btn.ghost:hover{background:var(--soft);}
+  .btn.sm{padding:9px 16px;font-size:14px;}
+
+  header{position:sticky;top:0;z-index:20;background:rgba(246,249,255,.85);backdrop-filter:blur(10px);border-bottom:1px solid var(--line);}
+  .nav{display:flex;align-items:center;justify-content:space-between;height:66px;}
+  .logo{display:flex;align-items:center;gap:10px;font-weight:750;font-size:18px;letter-spacing:-.02em;}
+  .logo .mark{width:30px;height:30px;border-radius:9px;background:linear-gradient(135deg,#2563eb,#60a5fa);display:grid;place-items:center;color:#fff;font-size:15px;}
+  .nav-links{display:flex;gap:28px;align-items:center;font-size:14px;color:var(--muted);}
+  .nav-links a:hover{color:var(--brand);}
+
+  .hero{display:grid;grid-template-columns:1.05fr .95fr;gap:56px;align-items:center;padding:88px 0 76px;}
+  .pill{display:inline-block;background:var(--soft);color:var(--brand);border:1px solid #d6e4ff;border-radius:999px;padding:6px 14px;font-size:13px;font-weight:600;margin-bottom:22px;}
+  h1{font-size:clamp(34px,4.4vw,52px);line-height:1.12;letter-spacing:-.03em;margin:0 0 20px;font-weight:780;}
+  h1 .hl{color:var(--brand);}
+  .lede{font-size:18px;color:var(--muted);max-width:520px;margin:0 0 30px;}
+  .hero-cta{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:22px;}
+  .trust{display:flex;gap:20px;flex-wrap:wrap;font-size:13px;color:var(--muted);}
+  .trust span{display:flex;align-items:center;gap:6px;}
+  .trust .tick{color:var(--ok);font-weight:800;}
+
+  .preview{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);overflow:hidden;}
+  .preview-hd{display:flex;align-items:center;gap:8px;padding:14px 18px;border-bottom:1px solid var(--line);background:#fafcff;}
+  .dot{width:9px;height:9px;border-radius:50%;background:#cbd5e1;}
+  .preview-hd .fname{font-size:12px;color:var(--muted);margin-left:6px;}
+  .preview-body{padding:20px 22px;}
+  .pv-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;}
+  .pv-title{font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);}
+  .pass{background:var(--okbg);color:var(--ok);border-radius:999px;padding:4px 12px;font-size:12px;font-weight:700;}
+  .chk{display:flex;align-items:flex-start;gap:9px;font-size:13px;margin:9px 0;}
+  .chk .i{width:18px;height:18px;border-radius:50%;background:var(--okbg);color:var(--ok);display:grid;place-items:center;font-size:11px;font-weight:800;flex:none;margin-top:2px;}
+  .chk code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;background:#f1f5f9;padding:1px 5px;border-radius:4px;font-size:12px;}
+  .pv-fields{margin-top:16px;border-top:1px solid var(--line);padding-top:14px;display:grid;grid-template-columns:1fr 1fr;gap:10px 18px;font-size:12.5px;}
+  .pv-fields div span{display:block;color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04em;}
+  .pv-fields div b{font-weight:600;}
+
+  section{padding:78px 0;}
+  .sec-head{text-align:center;max-width:660px;margin:0 auto 48px;}
+  .kicker{font-size:13px;font-weight:700;color:var(--brand);text-transform:uppercase;letter-spacing:.08em;}
+  h2{font-size:clamp(28px,3.2vw,38px);letter-spacing:-.025em;line-height:1.2;margin:10px 0 14px;font-weight:760;}
+  .sec-sub{color:var(--muted);font-size:17px;}
+
+  .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:22px;}
+  .feature{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:28px;box-shadow:0 2px 8px rgba(30,64,175,.04);}
+  .feature .ico{width:44px;height:44px;border-radius:12px;background:var(--soft);color:var(--brand);display:grid;place-items:center;font-size:21px;margin-bottom:16px;}
+  .feature h3{font-size:18px;margin:0 0 8px;letter-spacing:-.01em;}
+  .feature p{color:var(--muted);font-size:14.5px;margin:0;}
+
+  .steps{display:grid;grid-template-columns:repeat(3,1fr);gap:22px;counter-reset:s;}
+  .step{position:relative;padding:26px 24px 24px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);}
+  .step:before{counter-increment:s;content:counter(s);position:absolute;top:-16px;left:24px;width:32px;height:32px;border-radius:50%;background:var(--brand);color:#fff;display:grid;place-items:center;font-weight:700;font-size:14px;box-shadow:0 4px 12px rgba(37,99,235,.3);}
+  .step h3{font-size:17px;margin:8px 0 7px;}
+  .step p{color:var(--muted);font-size:14px;margin:0;}
+
+  .band{background:linear-gradient(135deg,#eff5ff,#f6f9ff);border:1px solid var(--line);border-radius:var(--radius);padding:30px;margin-top:44px;}
+  .formats{display:flex;gap:14px;flex-wrap:wrap;justify-content:center;margin-top:26px;}
+  .fmt{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px 20px;font-size:14px;font-weight:600;box-shadow:0 2px 8px rgba(30,64,175,.04);}
+  .fmt small{display:block;color:var(--muted);font-weight:400;font-size:12px;margin-top:2px;}
+
+  .pricing{display:grid;grid-template-columns:repeat(3,1fr);gap:22px;align-items:stretch;}
+  .plan{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:28px;display:flex;flex-direction:column;}
+  .plan.mid{border:2px solid var(--brand);box-shadow:var(--shadow);position:relative;}
+  .plan.mid .pop{position:absolute;top:-13px;left:50%;transform:translateX(-50%);background:var(--brand);color:#fff;font-size:11px;font-weight:700;padding:4px 14px;border-radius:999px;letter-spacing:.04em;}
+  .plan h3{font-size:17px;margin:0 0 6px;}
+  .price{font-size:36px;font-weight:780;letter-spacing:-.03em;margin:6px 0 2px;}
+  .price small{font-size:14px;color:var(--muted);font-weight:500;}
+  .plan .desc{color:var(--muted);font-size:13.5px;min-height:40px;margin:0;}
+  .plan ul{list-style:none;padding:0;margin:18px 0 24px;flex:1;}
+  .plan li{font-size:14px;padding:7px 0 7px 24px;position:relative;}
+  .plan li:before{content:"✓";position:absolute;left:0;color:var(--ok);font-weight:800;}
+  .plan .btn{width:100%;}
+
+  .faq{max-width:760px;margin:0 auto;}
+  details{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:18px 22px;margin-bottom:12px;}
+  summary{cursor:pointer;font-weight:650;font-size:15px;list-style:none;display:flex;justify-content:space-between;align-items:center;}
+  summary::-webkit-details-marker{display:none;}
+  summary:after{content:"+";color:var(--brand);font-size:20px;font-weight:400;}
+  details[open] summary:after{content:"−";}
+  details p{color:var(--muted);font-size:14.5px;margin:12px 0 0;}
+
+  .cta-band{text-align:center;background:var(--brand);color:#fff;border-radius:var(--radius);padding:52px 24px;box-shadow:var(--shadow);}
+  .cta-band h2{margin:0 0 12px;}
+  .cta-band p{opacity:.9;margin:0 0 26px;font-size:17px;}
+  .cta-band .btn{background:#fff;color:var(--brand);box-shadow:none;}
+  .cta-band .btn:hover{background:#f0f6ff;}
+
+  footer{border-top:1px solid var(--line);padding:34px 0;color:var(--muted);font-size:13px;}
+  .foot{display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px;}
+
+  @media(max-width:860px){
+    .hero{grid-template-columns:1fr;gap:36px;padding:56px 0 48px;}
+    .grid3,.steps,.pricing{grid-template-columns:1fr;}
+    .nav-links{display:none;}
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="container nav">
+    <a href="/" class="logo"><span class="mark">B</span> BOL Extract</a>
+    <nav class="nav-links">
+      <a href="#features">Features</a>
+      <a href="#how">How it works</a>
+      <a href="#pricing">Pricing</a>
+      <a href="#faq">FAQ</a>
+      <a class="btn sm" href="/app">Try it free →</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <div class="container">
+    <div class="hero">
+      <div>
+        <span class="pill">Built for freight forwarders &amp; logistics teams</span>
+        <h1>Bills of lading, turned into <span class="hl">clean, verified</span> data.</h1>
+        <p class="lede">Upload a B/L and get Excel, CSV or JSON in seconds. Container numbers are checked against ISO 6346 and weights are reconciled automatically — not just read, but <strong>verified</strong>.</p>
+        <div class="hero-cta">
+          <a class="btn" href="/app">Try it free — no signup →</a>
+          <a class="btn ghost" href="#how">See how it works</a>
+        </div>
+        <div class="trust">
+          <span><b class="tick">✓</b> Text PDF &amp; scanned images</span>
+          <span><b class="tick">✓</b> Ocean &amp; road B/L</span>
+          <span><b class="tick">✓</b> No credit card</span>
+        </div>
+      </div>
+      <div class="preview">
+        <div class="preview-hd"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="fname">bl_2026_0042.pdf</span></div>
+        <div class="preview-body">
+          <div class="pv-top"><span class="pv-title">Verification</span><span class="pass">● PASSED</span></div>
+          <div class="chk"><span class="i">✓</span><div><code>OVRU7654326</code> — valid ISO 6346 check digit</div></div>
+          <div class="chk"><span class="i">✓</span><div>Weights reconciled — 3 line items vs total</div></div>
+          <div class="chk"><span class="i">✓</span><div>All required fields present</div></div>
+          <div class="pv-fields">
+            <div><span>B/L number</span><b>POLU2501150042</b></div>
+            <div><span>Shipper</span><b>Pacific Trading Co.</b></div>
+            <div><span>Port of loading</span><b>Yantian, China</b></div>
+            <div><span>Port of discharge</span><b>Long Beach, USA</b></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <section id="features">
+    <div class="container">
+      <div class="sec-head">
+        <div class="kicker">Why BOL Extract</div>
+        <h2>Extraction is easy. Getting it <em>right</em> is the hard part.</h2>
+        <p class="sec-sub">Anyone can OCR a document. We built the checks that catch the costly mistakes before they reach your system.</p>
+      </div>
+      <div class="grid3">
+        <div class="feature">
+          <div class="ico">✓</div>
+          <h3>ISO 6346 container validation</h3>
+          <p>Every container number's check digit is recomputed. Typos and transposed digits get flagged instead of silently entering your records.</p>
+        </div>
+        <div class="feature">
+          <div class="ico">Σ</div>
+          <h3>Weight &amp; volume reconciliation</h3>
+          <p>Line-item gross weight, net weight and measurement are summed and compared to the stated total. Mismatches are surfaced, not accepted.</p>
+        </div>
+        <div class="feature">
+          <div class="ico">⇄</div>
+          <h3>Any carrier, any layout</h3>
+          <p>AI reads varied formats and multi-line addresses while deterministic rules handle the math — adaptable reading, reliable verification.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="how">
+    <div class="container">
+      <div class="sec-head">
+        <div class="kicker">How it works</div>
+        <h2>Three steps. Under a minute.</h2>
+      </div>
+      <div class="steps">
+        <div class="step"><h3>Upload your B/L</h3><p>Drop in a PDF, a scan, or a phone photo. Ocean and road bills both supported — no template to match.</p></div>
+        <div class="step"><h3>We read &amp; verify</h3><p>AI extracts every field, then rule-based checks validate container numbers, reconcile weights and confirm required fields.</p></div>
+        <div class="step"><h3>Export clean data</h3><p>Download Excel, CSV or JSON. Flagged fields are marked so you review only what actually needs attention.</p></div>
+      </div>
+      <div class="band">
+        <div class="sec-head" style="margin-bottom:0;"><p class="sec-sub" style="margin:0;">Works with the documents you actually receive</p></div>
+        <div class="formats">
+          <div class="fmt">Ocean B/L <small>Master &amp; house bills</small></div>
+          <div class="fmt">Road / inland B/L <small>Short &amp; through bills</small></div>
+          <div class="fmt">Text-layer PDF <small>Direct extraction</small></div>
+          <div class="fmt">Scans &amp; images <small>OCR built in</small></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="pricing">
+    <div class="container">
+      <div class="sec-head">
+        <div class="kicker">Simple pricing</div>
+        <h2>Start free. Scale when it saves you time.</h2>
+        <p class="sec-sub">Every plan includes the same verification checks — no paywall on accuracy.</p>
+      </div>
+      <div class="pricing">
+        <div class="plan">
+          <h3>Free</h3>
+          <div class="price">$0 <small>/ forever</small></div>
+          <p class="desc">For trying it out and occasional documents.</p>
+          <ul><li>3 documents / month</li><li>Excel, CSV &amp; JSON export</li><li>Container &amp; weight verification</li><li>No signup required</li></ul>
+          <a class="btn ghost" href="/app">Start free</a>
+        </div>
+        <div class="plan mid">
+          <span class="pop">MOST POPULAR</span>
+          <h3>Pro</h3>
+          <div class="price">$29<small>/month</small></div>
+          <p class="desc">For forwarders processing bills every day.</p>
+          <ul><li>200 documents / month</li><li>Scanned &amp; image B/L support</li><li>Priority processing</li><li>Batch export &amp; API access</li><li>Email support</li></ul>
+          <a class="btn" href="/app">Get started</a>
+        </div>
+        <div class="plan">
+          <h3>Team</h3>
+          <div class="price">$99<small>/month</small></div>
+          <p class="desc">For teams with shared workflows and custom rules.</p>
+          <ul><li>1,000 documents / month</li><li>Multiple team seats</li><li>Custom validation rules</li><li>Priority support</li></ul>
+          <a class="btn ghost" href="/app">Contact us</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="faq">
+    <div class="container">
+      <div class="sec-head"><div class="kicker">FAQ</div><h2>Questions, answered.</h2></div>
+      <div class="faq">
+        <details open><summary>How accurate is the extraction?</summary><p>AI reads the fields, but we don't stop there. Every container number is validated against the ISO 6346 check-digit algorithm, line-item weights are reconciled against the stated total, and required fields are checked. Anything suspicious is flagged for your review rather than silently passed through.</p></details>
+        <details><summary>What document formats do you support?</summary><p>PDFs with a text layer, scanned PDFs, and images (PNG/JPG). Both ocean bills of lading and road/inland bills are recognized automatically.</p></details>
+        <details><summary>Do I need an account to try it?</summary><p>No. You can upload a document and see the extracted, verified result immediately — no signup, no credit card.</p></details>
+        <details><summary>What happens to my documents?</summary><p>Files are processed on demand and the temporary copies are deleted right after extraction. Only the text content is sent to the language model to read the fields; we don't retain your documents.</p></details>
+        <details><summary>Can I export straight into my accounting or TMS system?</summary><p>You can export to Excel, CSV or JSON today. Direct integrations (QuickBooks, Xero, TMS/ERP) are on the roadmap — tell us which one you need and we'll prioritize it.</p></details>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="container">
+      <div class="cta-band">
+        <h2>Stop retyping bills of lading.</h2>
+        <p>Try a document now — free, no signup, under a minute.</p>
+        <a class="btn" href="/app">Open the tool →</a>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="container foot">
+    <span>© 2026 BOL Extract · Built for freight forwarders tired of retyping B/Ls.</span>
+    <span><a href="/app">Tool</a> · <a href="#faq">FAQ</a> · <a href="#pricing">Pricing</a> · <a href="/terms">Terms</a> · <a href="/privacy">Privacy</a> · <a href="mailto:support@bolverified.com">Contact</a></span>
+  </div>
+</footer>
+
+</body>
+</html>
