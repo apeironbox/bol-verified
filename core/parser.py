@@ -141,6 +141,12 @@ def _find_label_value(lines: list[str], patterns: list[str], max_lines: int = 1)
             # 值里含冒号 → 是另一个 "标签:值" 结构的残片（如 "account: SAMPLE"），跳过
             if ":" in val:
                 continue
+            # 值以 "/" 开头，或形如 "标签词 / 标签词"（如 Shipper / Exporter 整行是标签），
+            # 说明这是标签自身的复合写法而非真实值，应交给 Pass A 取下一行
+            if val.startswith("/") or re.fullmatch(
+                r"[A-Za-z][A-Za-z ]*\s*/\s*[A-Za-z][A-Za-z ]*", val
+            ):
+                continue
             nxt = re.search(rf"\s{{2,}}{any_label}\b\s*:", val, flags=re.I)
             if nxt:
                 val = val[: nxt.start()].strip()
