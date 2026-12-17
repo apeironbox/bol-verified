@@ -1,4 +1,10 @@
-"""确定性校验规则 —— 产品的护城河（AI 会读错，规则不会）。"""
+"""确定性校验规则 —— 产品的护城河（AI 会读错，规则不会）。
+
+第5轮优化：校验入口自身做防御性归一化。即使调用方绕过 parser 的规范化层，
+直接把 LLM 脏数据（字符串箱号/占位符/带单位重量/'false'字符串）传进来，
+也不会产出「11 个假集装箱异常」这类静默错误。
+"""
+from core import normalize
 
 # ISO 6346: 集装箱号校验位算法
 # 字母取值规则：A=10, B=12, C=13 ... 每 11 跳过一次（即不含 11 的倍数）
@@ -53,23 +59,30 @@ def validate_container(container_no: str) -> dict:
 
 
 def _to_number(v):
-    """LLM 常把重量抽成带逗号的字符串（如 "2,800.00"），统一转 float。"""
-    if isinstance(v, bool):
-        return None
-    if isinstance(v, (int, float)):
-        return float(v)
-    if isinstance(v, str):
-        try:
-            return float(v.replace(",", "").strip())
-        except ValueError:
-            return None
-    return None
+    """LLM 常把重量抽成带逗号/单位的值（如 "2,800.00 KGS"），统一转 float。
+
+    第5轮：改用 normalize.normalize_number，兼顾千分位、单位后缀、负号。
+    """
+    return normalize.normalize_number(v)
+
+
+def _as_bool(v) -> bool:
+    """第5轮：is_total 可能是字符串 'false'/'true'，统一转 bool。"""
+    return normalize.normalize_bool(v)
+
+
+def _present(v) -> bool:
+    """第5轮：N/A / - / null 等占位符视为「字段缺失」。"""
+    return bool(normalize.clean_placeholder(v))
 
 
 def _is_total_row(row: dict) -> bool:
-    """识别合计行（可能是 description='Total'，或由解析器打标记）。"""
+    """识别合计行（可能是 description='Total'，或由解析器打标记）。
+
+    第5轮：is_total 用 _as_bool，否则字符串 'false' 会被 bool('false') 误判为 True。
+    """
     desc = str(row.get("description", "")).strip().lower()
-    return desc in {"total", "totals", "合计", "总计"} or bool(row.get("is_total"))
+    return desc in {"total", "totals", "合计", "总计"} or _as_bool(row.get("is_total"))
 
 
 def validate_weights(rows: list[dict]) -> dict:
@@ -151,7 +164,7 @@ def validate_required(fields: dict) -> dict:
         required = common + ["port_of_loading", "port_of_discharge"]
     else:
         required = common  # 陆运/直运 BOL 通常没有港口、船名、集装箱
-    missing = [k for k in required if not fields.get(k)]
+    missing = [k for k in required if not _present(fields.get(k))]
     return {
         "status": "OK" if not missing else "MISSING_FIELDS",
         "doc_type": doc_type,
@@ -162,7 +175,8 @@ def validate_required(fields: dict) -> dict:
 
 def run_all_validations(fields: dict) -> dict:
     """汇总所有校验，产出整体状态与逐项明细。"""
-    containers = fields.get("containers") or []
+    # 第5轮：字符串箱号归一化成列表，否则一个 11 位箱号会被迭代成 11 个字符
+    containers = normalize.normalize_container_list(fields.get("containers"))
     container_results = [validate_container(c) for c in containers if c]
     weight_result = validate_weights(fields.get("cargo_rows") or [])
     # 回填推断类型，保证 LLM 模式下导出的 doc_type 也与规则模式一致
