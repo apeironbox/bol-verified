@@ -317,10 +317,20 @@ def parse_with_llm(text: str, api_config: dict | None = None) -> dict:
 
 
 def parse(text: str, api_config: dict | None = None) -> dict:
-    """统一入口：优先 LLM，失败/未配置则规则解析。"""
+    """统一入口：优先 LLM，失败/未配置则规则解析；出口统一做规范化。
+
+    规范化（core.normalize）把 LLM 的「看着对、类型错」输出收敛成确定结构：
+    字符串箱号→列表、占位符→空、带单位重量→float、'false'→bool。
+    这样下游 validator / exporter 只面对一种可靠形态（第4轮优化）。
+    """
+    from core import normalize
+
+    fields: dict
     if api_config and api_config.get("api_key"):
         try:
-            return parse_with_llm(text, api_config)
+            fields = parse_with_llm(text, api_config)
         except Exception:
-            pass
-    return parse_with_rules(text)
+            fields = parse_with_rules(text)
+    else:
+        fields = parse_with_rules(text)
+    return normalize.normalize_fields(fields)
