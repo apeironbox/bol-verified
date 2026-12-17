@@ -9,6 +9,8 @@ import io
 import json
 from pathlib import Path
 
+from core import normalize
+
 FIELD_LABELS = {
     "bol_number": "B/L Number",
     "shipper": "Shipper",
@@ -41,8 +43,9 @@ CARGO_COLS = [
 
 def _flatten(fields: dict, validation: dict) -> dict:
     out = {FIELD_LABELS.get(k, k): fields.get(k, "") for k in FIELD_LABELS}
-    out["Containers"] = ", ".join(fields.get("containers") or [])
-    out["Seals"] = ", ".join(fields.get("seals") or [])
+    # 第5轮：字符串箱号归一化成列表，否则 ", ".join 会把箱号拆成 "M, S, K, U..."
+    out["Containers"] = ", ".join(normalize.normalize_container_list(fields.get("containers")))
+    out["Seals"] = ", ".join(normalize.normalize_container_list(fields.get("seals")))
     out["Validation"] = validation.get("overall", "")
     out["Validation Detail"] = validation.get("summary", "")
     return out
